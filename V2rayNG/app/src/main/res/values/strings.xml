@@ -281,7 +281,7 @@
     <string name="summary_pref_proxy_sharing_enabled">Other devices can connect to proxy by your IP address through local proxy. Only enable in trusted networks to avoid unauthorized connections</string>
     <string name="toast_warning_pref_proxysharing_short">Allow connections from the LAN. Make sure you are in a trusted network</string>
     <string name="title_pref_lan_mdns_enabled">Broadcast LAN hostname (mDNS)</string>
-    <string name="summary_pref_lan_mdns_enabled">Respond to local .local mDNS queries with this device&apos;s current Hotspot/LAN IP so clients never need manual IP updates</string>
+    <string name="summary_pref_lan_mdns_enabled">Respond to local .local mDNS queries with the current Hotspot or LAN IP so clients never need manual IP updates</string>
     <string name="title_pref_lan_mdns_hostname">LAN mDNS hostname</string>
 
     <string name="title_pref_socks_port">Local proxy port</string>
