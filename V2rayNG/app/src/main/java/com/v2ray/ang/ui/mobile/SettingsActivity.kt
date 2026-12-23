@@ -1,4 +1,4 @@
-package com.v2ray.ang.ui.mobile
+﻿package com.v2ray.ang.ui.mobile
 
 import android.os.Build
 import android.os.Bundle
@@ -129,6 +129,8 @@ fun SettingsScreen(
     var socksPassword by rememberMmkvString(AppConfig.PREF_SOCKS_PASSWORD, "")
     var socksEnableUdp by rememberMmkvBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
+    var lanMdnsEnabled by rememberMmkvBool(AppConfig.PREF_LAN_MDNS_ENABLED, true)
+    var lanMdnsHostname by rememberMmkvString(AppConfig.PREF_LAN_MDNS_HOSTNAME, AppConfig.DEFAULT_LAN_MDNS_HOSTNAME)
 
     var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
@@ -416,6 +418,19 @@ fun SettingsScreen(
                     checked = proxySharing,
                     enabled = effectiveLocalProxy,
                     onCheckedChange = { proxySharing = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_lan_mdns_enabled),
+                    summary = stringResource(R.string.summary_pref_lan_mdns_enabled),
+                    checked = lanMdnsEnabled,
+                    enabled = effectiveLocalProxy && proxySharing,
+                    onCheckedChange = { lanMdnsEnabled = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_lan_mdns_hostname),
+                    value = lanMdnsHostname,
+                    enabled = effectiveLocalProxy && proxySharing && lanMdnsEnabled,
+                    onValueChanged = { lanMdnsHostname = it.trim().ifBlank { AppConfig.DEFAULT_LAN_MDNS_HOSTNAME } }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_dynamic_socks_port),

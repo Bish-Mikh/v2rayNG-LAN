@@ -1,7 +1,8 @@
-package com.v2ray.ang.core
+﻿package com.v2ray.ang.core
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.V2rayConfig.OutboundBean
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -9,6 +10,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.extension.nullIfBlank
+import com.v2ray.ang.handler.LanMdnsManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
@@ -128,7 +130,7 @@ object CoreOutboundBuilder {
         }
     }
 
-    // ── Per-protocol builders — implementations are identical to each *Fmt.toOutbound ──
+    // â”€â”€ Per-protocol builders â€” implementations are identical to each *Fmt.toOutbound â”€â”€
 
     private fun toOutboundVmess(profileItem: ProfileItem): OutboundBean? {
         val outboundBean = createInitOutbound(EConfigType.VMESS)
@@ -856,6 +858,12 @@ object CoreOutboundBuilder {
         }
 
         val domain = HttpUtil.toIdnDomain(profileItem.server.orEmpty())
+        if (LanMdnsManager.isLocalMdnsDomain(domain)) {
+            val resolvedMdnsIp = LanMdnsManager.resolveHostname(AngApplication.application, domain)
+            if (!resolvedMdnsIp.isNullOrBlank()) {
+                return resolvedMdnsIp
+            }
+        }
         if (MmkvManager.decodeSettingsString(AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD, AppConfig.DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD) != "2") {
             return domain
         }

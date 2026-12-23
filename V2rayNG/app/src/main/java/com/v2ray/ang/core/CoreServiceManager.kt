@@ -1,4 +1,4 @@
-package com.v2ray.ang.core
+﻿package com.v2ray.ang.core
 
 import android.app.Activity
 import android.app.Service
@@ -20,6 +20,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.handler.LanMdnsManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
@@ -123,6 +124,10 @@ object CoreServiceManager {
         currentVpnInterface = vpnInterface
         launchCore(service, vpnInterface)
         startNetworkMonitor(service)
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING, false) && MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_MDNS_ENABLED, true)) {
+            val lanHost = MmkvManager.decodeSettingsString(AppConfig.PREF_LAN_MDNS_HOSTNAME, AppConfig.DEFAULT_LAN_MDNS_HOSTNAME)
+            LanMdnsManager.startResponder(service, lanHost)
+        }
     }
 
     @Throws(Exception::class)
@@ -193,6 +198,7 @@ object CoreServiceManager {
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 
+        LanMdnsManager.stopResponder()
         networkMonitor?.unregister()
         networkMonitor = null
         currentVpnInterface = null
