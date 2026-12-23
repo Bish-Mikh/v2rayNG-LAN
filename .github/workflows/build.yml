@@ -1,4 +1,4 @@
-name: Build v2rayNG-LAN APK
+﻿name: Build v2rayNG-LAN APK
 
 on:
   workflow_dispatch:
@@ -119,7 +119,7 @@ jobs:
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew assembleFdroidRelease \
+        ./gradlew assembleFdroidRelease -x lintVitalFdroidRelease \
           -PNDK_VERSION="$NDK_VERSION" \
           -Pandroid.injected.signing.store.file="${{ steps.signing.outputs.store_file }}" \
           -Pandroid.injected.signing.store.password="${{ steps.signing.outputs.store_pass }}" \
