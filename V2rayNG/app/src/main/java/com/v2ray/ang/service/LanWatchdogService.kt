@@ -1,4 +1,4 @@
-package com.v2ray.ang.service
+﻿package com.v2ray.ang.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -55,7 +55,7 @@ class LanWatchdogService : Service() {
         private const val MAX_PROBE_ATTEMPTS = 36 // 90 seconds window
 
         fun isNeeded(): Boolean {
-            return MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOTOGGLE, false) ||
+            return (MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTART, false) || MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTOP, false)) ||
                 MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_AUTOCONNECT_ENABLED, false)
         }
 
@@ -103,10 +103,10 @@ class LanWatchdogService : Service() {
         startForegroundNotification()
 
         // If Host auto-toggle is enabled and Hotspot is already UP right now, connect immediately.
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOTOGGLE, false)) {
+        if ((MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTART, false) || MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTOP, false))) {
             val up = isHotspotInterfaceUp()
             lastHotspotUp = up
-            if (up && !CoreServiceManager.isRunning() && !MmkvManager.getSelectServer().isNullOrEmpty()) {
+            if (up && MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTART, false) && !CoreServiceManager.isRunning() && !MmkvManager.getSelectServer().isNullOrEmpty()) {
                 LogUtil.i(AppConfig.TAG, "LanWatchdog: Hotspot already active on start; launching VPN")
                 autoStartedByHotspot.set(true)
                 LauncherManager.startServiceFromToggle(this)
@@ -173,7 +173,7 @@ class LanWatchdogService : Service() {
         if (hotspotReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOTOGGLE, false)) {
+                if (!(MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTART, false) || MmkvManager.decodeSettingsBool(AppConfig.PREF_LAN_HOTSPOT_AUTOSTOP, false))) {
                     return
                 }
                 val action = intent?.action ?: return
