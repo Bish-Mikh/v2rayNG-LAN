@@ -95,7 +95,7 @@ jobs:
       run: |
         KS_PATH="${{ github.workspace }}/v2rayng-lan-release.jks"
         if [ -n "$KEYSTORE_B64" ]; then
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
           echo "store_file=$KS_PATH" >> $GITHUB_OUTPUT
           echo "store_pass=$KEYSTORE_PASS" >> $GITHUB_OUTPUT
           echo "key_alias=$KEY_ALIAS" >> $GITHUB_OUTPUT
