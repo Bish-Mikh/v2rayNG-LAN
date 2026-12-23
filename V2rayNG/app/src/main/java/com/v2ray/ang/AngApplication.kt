@@ -6,7 +6,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.AppLocaleManager
-import com.v2ray.ang.handler.LanAutoConnectManager
+import com.v2ray.ang.service.LanWatchdogService
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
@@ -50,6 +50,6 @@ class AngApplication : Application() {
         ThemeManager.refresh()
 
         // Start Wi-Fi monitor for zero-config LAN host auto-connect
-        LanAutoConnectManager.init(this)
+        LanWatchdogService.syncState(this)
     }
 }

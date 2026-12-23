@@ -1,4 +1,4 @@
-package com.v2ray.ang.receiver
+﻿package com.v2ray.ang.receiver
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,6 +7,7 @@ import android.os.UserManager
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.service.LanWatchdogService
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.util.LogUtil
 
@@ -44,6 +45,8 @@ class BootReceiver : BroadcastReceiver() {
                 return
             }
         }
+
+        LanWatchdogService.syncState(context)
 
         if (!MmkvManager.decodeStartOnBoot()) {
             LogUtil.i(AppConfig.TAG, "BootReceiver: Auto-start on boot is disabled")

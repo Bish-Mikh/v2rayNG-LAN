@@ -283,6 +283,10 @@
     <string name="title_pref_lan_mdns_enabled">Broadcast LAN hostname (mDNS)</string>
     <string name="summary_pref_lan_mdns_enabled">Respond to local .local mDNS queries with the current Hotspot or LAN IP so clients never need manual IP updates</string>
     <string name="title_pref_lan_mdns_hostname">LAN mDNS hostname</string>
+    <string name="title_pref_lan_hotspot_autotoggle">Auto-start with Mobile Hotspot</string>
+    <string name="summary_pref_lan_hotspot_autotoggle">Automatically connect the last selected profile when Mobile Hotspot turns on and stop when Hotspot turns off</string>
+    <string name="notification_lan_watchdog_title">v2rayNG-LAN Monitor</string>
+    <string name="notification_lan_watchdog_text">Watching Hotspot and LAN proxy status</string>
     <string name="title_pref_lan_autoconnect_enabled">Auto-connect to LAN host</string>
     <string name="summary_pref_lan_autoconnect_enabled">Automatically start VPN when a Wi-Fi or Hotspot network advertises your .local proxy host and stop when disconnected</string>
 

@@ -28,8 +28,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.AppConfig.VPN
+import com.v2ray.ang.service.LanWatchdogService
+import com.v2ray.ang.AngApplication
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.service.LanWatchdogService.VPN
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.handler.AppLocaleManager
@@ -132,6 +136,7 @@ fun SettingsScreen(
     var lanMdnsEnabled by rememberMmkvBool(AppConfig.PREF_LAN_MDNS_ENABLED, true)
     var lanMdnsHostname by rememberMmkvString(AppConfig.PREF_LAN_MDNS_HOSTNAME, AppConfig.DEFAULT_LAN_MDNS_HOSTNAME)
     var lanAutoConnectEnabled by rememberMmkvBool(AppConfig.PREF_LAN_AUTOCONNECT_ENABLED, false)
+    var lanHotspotAutoToggle by rememberMmkvBool(AppConfig.PREF_LAN_HOTSPOT_AUTOTOGGLE, false)
 
     var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
@@ -434,10 +439,24 @@ fun SettingsScreen(
                     onValueChanged = { lanMdnsHostname = it.trim().ifBlank { AppConfig.DEFAULT_LAN_MDNS_HOSTNAME } }
                 )
                 SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_lan_hotspot_autotoggle),
+                    summary = stringResource(R.string.summary_pref_lan_hotspot_autotoggle),
+                    checked = lanHotspotAutoToggle,
+                    onCheckedChange = {
+                        lanHotspotAutoToggle = it
+                        MmkvManager.encodeSettings(AppConfig.PREF_LAN_HOTSPOT_AUTOTOGGLE, it)
+                        LanWatchdogService.syncState(AngApplication.application)
+                    }
+                )
+                SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_lan_autoconnect_enabled),
                     summary = stringResource(R.string.summary_pref_lan_autoconnect_enabled),
                     checked = lanAutoConnectEnabled,
-                    onCheckedChange = { lanAutoConnectEnabled = it }
+                    onCheckedChange = {
+                        lanAutoConnectEnabled = it
+                        MmkvManager.encodeSettings(AppConfig.PREF_LAN_AUTOCONNECT_ENABLED, it)
+                        LanWatchdogService.syncState(AngApplication.application)
+                    }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_dynamic_socks_port),
