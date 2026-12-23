@@ -18,22 +18,27 @@ import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /**
- * Zero-configuration RFC 6762 mDNS responder (Host) and resolver (Client) for LAN/Hotspot proxy sharing.
+ * Zero-configuration RFC 6762 mDNS + Hotspot-safe UDP responder (Host) and resolver (Client)
+ * for LAN/Hotspot proxy sharing.
  *
- * Host mode: Responds to mDNS A-record queries for `<hostname>.local` on UDP 5353 with the device's
- * current Hotspot or Wi-Fi IPv4 address, eliminating manual IP updates when Android randomizes
- * hotspot subnets.
+ * Host mode:
+ * - Listens on standard mDNS UDP 5353 (224.0.0.251) for cross-platform LAN clients (iOS/macOS/Windows/Linux).
+ * - Also listens on dedicated UDP 10853 so Android Hotspot unicast queries never collide with
+ *   Android's built-in system mdnsd daemon on port 5353.
  *
- * Client mode: Resolves `<hostname>.local` using both UDP multicast (224.0.0.251:5353) and direct
- * unicast to the active Wi-Fi default gateway (:5353) so resolution succeeds even when an Android
- * hotspot filters multicast traffic.
+ * Client mode:
+ * - Runs off the calling thread to avoid NetworkOnMainThreadException.
+ * - Queries 224.0.0.251:5353, <gateway>:10853, and <gateway>:5353 simultaneously so resolution
+ *   succeeds in milliseconds even when an Android Hotspot drops multicast and mdnsd owns :5353.
  */
 object LanMdnsManager {
     private const val MDNS_GROUP = "224.0.0.251"
     private const val MDNS_PORT = 5353
+    private const val UNICAST_DISCOVERY_PORT = 10853
     private const val DNS_TYPE_A = 1
     private const val DNS_TYPE_ANY = 255
     private const val DNS_CLASS_IN = 1
@@ -43,9 +48,13 @@ object LanMdnsManager {
 
     private val running = AtomicBoolean(false)
     @Volatile
-    private var responderThread: Thread? = null
+    private var mdnsThread: Thread? = null
+    @Volatile
+    private var unicastThread: Thread? = null
     @Volatile
     private var multicastSocket: MulticastSocket? = null
+    @Volatile
+    private var unicastSocket: DatagramSocket? = null
     @Volatile
     private var multicastLock: WifiManager.MulticastLock? = null
     @Volatile
@@ -85,14 +94,21 @@ object LanMdnsManager {
             LogUtil.w(AppConfig.TAG, "LanMdns: Could not acquire MulticastLock: ${e.message}")
         }
 
-        val thread = Thread({
-            runResponderLoop(hostname)
+        mdnsThread = Thread({
+            runMdnsResponderLoop(hostname)
         }, "v2rayNG-LAN-mDNS").apply {
             isDaemon = true
+            start()
         }
-        responderThread = thread
-        thread.start()
-        LogUtil.i(AppConfig.TAG, "LanMdns: Started responder for $hostname")
+
+        unicastThread = Thread({
+            runUnicastResponderLoop(hostname)
+        }, "v2rayNG-LAN-UDP").apply {
+            isDaemon = true
+            start()
+        }
+
+        LogUtil.i(AppConfig.TAG, "LanMdns: Started responders (UDP $MDNS_PORT + $UNICAST_DISCOVERY_PORT) for $hostname")
     }
 
     @Synchronized
@@ -105,10 +121,22 @@ object LanMdnsManager {
         multicastSocket = null
 
         try {
-            responderThread?.interrupt()
+            unicastSocket?.close()
         } catch (_: Exception) {
         }
-        responderThread = null
+        unicastSocket = null
+
+        try {
+            mdnsThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        mdnsThread = null
+
+        try {
+            unicastThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        unicastThread = null
 
         try {
             multicastLock?.let {
@@ -117,10 +145,53 @@ object LanMdnsManager {
         } catch (_: Exception) {
         }
         multicastLock = null
-        LogUtil.i(AppConfig.TAG, "LanMdns: Stopped responder")
+        LogUtil.i(AppConfig.TAG, "LanMdns: Stopped responders")
     }
 
-    private fun runResponderLoop(hostname: String) {
+    private fun runUnicastResponderLoop(hostname: String) {
+        val socket = try {
+            DatagramSocket(null).apply {
+                reuseAddress = true
+                bind(InetSocketAddress(UNICAST_DISCOVERY_PORT))
+                soTimeout = 1500
+            }
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "LanMdns: Failed to bind unicast UDP $UNICAST_DISCOVERY_PORT", e)
+            return
+        }
+        unicastSocket = socket
+
+        val buffer = ByteArray(1536)
+        while (running.get() && !socket.isClosed) {
+            try {
+                val packet = DatagramPacket(buffer, buffer.size)
+                socket.receive(packet)
+                if (packet.length < 12) continue
+
+                val data = packet.data.copyOf(packet.length)
+                if (matchesQueryForHostname(data, hostname)) {
+                    val replyIp = resolveBestLocalIpv4(packet.address) ?: continue
+                    val response = buildMdnsResponse(hostname, replyIp)
+                    try {
+                        socket.send(DatagramPacket(response, response.size, packet.address, packet.port))
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: SocketTimeoutException) {
+            } catch (e: Exception) {
+                if (running.get()) {
+                    LogUtil.w(AppConfig.TAG, "LanMdns: Unicast loop error: ${e.message}")
+                }
+            }
+        }
+
+        try {
+            socket.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun runMdnsResponderLoop(hostname: String) {
         val group = try {
             InetAddress.getByName(MDNS_GROUP)
         } catch (e: Exception) {
@@ -136,7 +207,7 @@ object LanMdnsManager {
                 timeToLive = 255
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "LanMdns: Failed to bind UDP $MDNS_PORT", e)
+            LogUtil.w(AppConfig.TAG, "LanMdns: Could not bind UDP $MDNS_PORT (unicast $UNICAST_DISCOVERY_PORT still active): ${e.message}")
             return
         }
         multicastSocket = socket
@@ -144,7 +215,6 @@ object LanMdnsManager {
         val joinedInterfaces = mutableSetOf<String>()
         joinLocalInterfaces(socket, group, joinedInterfaces)
 
-        // Send initial unsolicited announcements so nearby clients can cache immediately.
         repeat(2) { idx ->
             if (!running.get()) return@repeat
             val ip = resolveBestLocalIpv4(null)
@@ -175,20 +245,16 @@ object LanMdnsManager {
                     val replyIp = resolveBestLocalIpv4(packet.address) ?: continue
                     val response = buildMdnsResponse(hostname, replyIp)
 
-                    // Always send unicast directly back to the requester (handles QU bit,
-                    // non-5353 source ports, and hotspots that drop multicast replies).
                     try {
                         socket.send(DatagramPacket(response, response.size, packet.address, packet.port))
                     } catch (_: Exception) {
                     }
 
-                    // Also multicast on 224.0.0.251:5353 for standard mDNS listeners.
                     if (packet.port == MDNS_PORT) {
                         sendMulticast(socket, group, response)
                     }
                 }
             } catch (_: SocketTimeoutException) {
-                // Periodically join newly brought-up interfaces (e.g., Hotspot toggled on after start).
                 val now = System.currentTimeMillis()
                 if (now - lastRefreshMs >= 4000) {
                     lastRefreshMs = now
@@ -246,20 +312,37 @@ object LanMdnsManager {
     }
 
     /**
-     * Resolves a `.local` hostname to an IPv4 address using mDNS multicast + direct unicast
-     * to the active Wi-Fi/Ethernet default gateway (:5353).
+     * Resolves a `.local` hostname to an IPv4 address on a dedicated worker thread (safe even if
+     * invoked from the Android main thread).
      */
     fun resolveHostname(context: Context, rawHostname: String, timeoutMs: Int = 1500): String? {
+        val result = AtomicReference<String?>(null)
+        val worker = Thread({
+            result.set(resolveHostnameBlocking(context, rawHostname, timeoutMs))
+        }, "v2rayNG-LAN-Resolve")
+        worker.start()
+        try {
+            worker.join((timeoutMs + 300).toLong())
+        } catch (_: InterruptedException) {
+        }
+        return result.get()
+    }
+
+    private fun resolveHostnameBlocking(context: Context, rawHostname: String, timeoutMs: Int): String? {
         val hostname = normalizeHostname(rawHostname)
         val queryId = Random.nextInt(1, 0xFFFF)
         val queryPacket = buildMdnsQuery(queryId, hostname)
 
-        val targets = linkedSetOf<InetAddress>()
+        val targets = mutableListOf<Pair<InetAddress, Int>>()
+        val gateway = getActiveLanGateway(context)
+        if (gateway != null) {
+            targets.add(gateway to UNICAST_DISCOVERY_PORT)
+            targets.add(gateway to MDNS_PORT)
+        }
         try {
-            targets.add(InetAddress.getByName(MDNS_GROUP))
+            targets.add(InetAddress.getByName(MDNS_GROUP) to MDNS_PORT)
         } catch (_: Exception) {
         }
-        getActiveLanGateway(context)?.let { targets.add(it) }
 
         if (targets.isEmpty()) return null
 
@@ -267,7 +350,7 @@ object LanMdnsManager {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket().apply {
-                soTimeout = 350
+                soTimeout = 300
             }
             if (wifiNetwork != null) {
                 try {
@@ -277,9 +360,9 @@ object LanMdnsManager {
             }
 
             fun sendQueries() {
-                for (target in targets) {
+                for ((addr, port) in targets) {
                     try {
-                        socket.send(DatagramPacket(queryPacket, queryPacket.size, target, MDNS_PORT))
+                        socket.send(DatagramPacket(queryPacket, queryPacket.size, addr, port))
                     } catch (_: Exception) {
                     }
                 }
@@ -297,7 +380,7 @@ object LanMdnsManager {
                     val data = reply.data.copyOf(reply.length)
                     val ip = extractARecordFromResponse(data, hostname)
                     if (ip != null) {
-                        LogUtil.i(AppConfig.TAG, "LanMdns: Resolved $hostname -> $ip (from ${reply.address.hostAddress})")
+                        LogUtil.i(AppConfig.TAG, "LanMdns: Resolved $hostname -> $ip (from ${reply.address.hostAddress}:${reply.port})")
                         return ip
                     }
                 } catch (_: SocketTimeoutException) {
@@ -316,7 +399,7 @@ object LanMdnsManager {
             }
         }
 
-        LogUtil.w(AppConfig.TAG, "LanMdns: Timed out resolving $hostname")
+        LogUtil.w(AppConfig.TAG, "LanMdns: Timed out resolving $hostname (gateway=${gateway?.hostAddress})")
         return null
     }
 
@@ -338,7 +421,6 @@ object LanMdnsManager {
     }
 
     private fun getActiveLanGateway(context: Context): InetAddress? {
-        // 1. Try ConnectivityManager LinkProperties for Wi-Fi/Ethernet default route gateway.
         try {
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val lanNetwork = findPhysicalLanNetwork(context)
@@ -354,7 +436,6 @@ object LanMdnsManager {
         } catch (_: Exception) {
         }
 
-        // 2. Fallback: parse /proc/net/route for wlan/eth default IPv4 gateway.
         try {
             val file = File("/proc/net/route")
             if (file.canRead()) {
@@ -426,7 +507,6 @@ object LanMdnsManager {
 
         if (candidates.isEmpty()) return null
 
-        // If requester is on the same /24 subnet as one of our interfaces, prefer that exact interface.
         if (requester is Inet4Address) {
             val reqBytes = requester.address
             val sameSubnet = candidates.firstOrNull { (_, addr) ->
@@ -438,7 +518,6 @@ object LanMdnsManager {
             }
         }
 
-        // Priority: Hotspot bridge/tethering > Wi-Fi > Ethernet > other private IPv4.
         val priority = candidates.minByOrNull { (name, _) ->
             when {
                 name.startsWith("ap_br_") || name.startsWith("swlan") || name.startsWith("ap0") -> 0
