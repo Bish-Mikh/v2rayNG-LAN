@@ -1,41 +1,54 @@
 # v2rayNG-LAN
 
-A fork of [2dust/v2rayNG](https://github.com/2dust/v2rayNG) adding **zero-configuration mDNS LAN & Hotspot proxy discovery (Host + Client)** so Android devices can share a VPN/proxy tunnel over Mobile Hotspot or Wi-Fi LAN without ever manually updating randomized IP addresses.
+A portfolio-grade fork of [2dust/v2rayNG](https://github.com/2dust/v2rayNG) engineered for **zero-configuration LAN & Mobile Hotspot proxy sharing (Host + Client)** on modern Android (Android 13–16+). Share any Xray/WireGuard/VLESS/VMess tunnel from your phone to tablets, secondary phones, iOS, macOS, and Windows without root and without ever manually retyping randomized Hotspot IP addresses.
 
 ## The Problem
 
-Modern Android versions randomize the Mobile Hotspot subnet and gateway IP (e.g., `10.164.238.9` -> `10.92.114.41`) every time the hotspot restarts. When sharing a `v2rayNG` proxy from a phone to a tablet, laptop, or secondary phone:
-1. Clients break every time the hotspot toggles and require manually checking and retyping the new IP.
-2. Many Android hotspot bridges filter or drop standard multicast replies, breaking naive mDNS implementations.
-3. Users previously needed a separate third-party proxy client app just to connect a secondary Android device.
+Sharing a VPN or proxy from an Android phone over Mobile Hotspot has three persistent pain points on modern Android:
+1. **Randomized Hotspot Subnets:** Android randomizes the hotspot bridge IP (e.g., `10.164.238.9` -> `10.92.114.41`) every time the hotspot toggles, breaking static client configs.
+2. **Android `mdnsd` Port Collision & Multicast Filtering:** Android's built-in `mdnsd` owns UDP `5353` for unicast traffic, and many OEM hotspot bridges (`ap_br_swlan0`) filter or drop multicast replies (`224.0.0.251:5353`).
+3. **Extra Client Apps & Race Conditions:** Users previously needed a separate third-party proxy client app on secondary Android devices and had to manually start devices in strict order.
 
-## What v2rayNG-LAN Adds
+## Engineering Architecture
 
-- **Built-in RFC 6762 mDNS Host Responder (`LanMdnsManager`)**:
-  - When **Allow connections from the LAN** and **Broadcast LAN hostname (mDNS)** are enabled, `v2rayNG-LAN` listens on UDP `5353` across active local interfaces (`ap_br_swlan*`, `swlan*`, `wlan*`, `eth*`) and automatically joins newly activated hotspot interfaces.
-  - Dynamically responds to queries for `v2ray-lan.local` (customizable in Settings) with the host's live Hotspot/LAN IPv4 address (matching the requester's `/24` subnet when multiple interfaces are active).
-  - Replies both via **direct unicast** to the requester and standard **multicast** (`224.0.0.251:5353`), ensuring compatibility across Android, Windows, macOS, and Linux.
-- **Built-in Zero-Config `.local` Client Resolver (`CoreOutboundBuilder`)**:
-  - Point any outbound profile (e.g., a standard `SOCKS` profile) on a client device to **`v2ray-lan.local:10808`**.
-  - Before starting the Xray core, `v2rayNG-LAN` resolves `.local` hostnames via **both mDNS multicast (`224.0.0.251:5353`) and direct unicast to the active Wi-Fi default gateway (`:5353`)**, bypassing hotspot multicast filtering and VPN routing loops (`bindSocket` to the physical Wi-Fi network).
-  - Eliminates the need for any separate proxy client app: **one tap on Host, one tap on Client**.
+### 1. Dual-Channel Host Responder (`LanMdnsManager`)
+When **Allow connections from the LAN** and **Broadcast LAN hostname (mDNS)** are enabled on the Host device:
+- **Standard RFC 6762 mDNS (`224.0.0.251:5353`)**: Answers `.local` A-record queries for `v2ray-lan.local` (customizable) across active local interfaces (`ap_br_swlan*`, `swlan*`, `wlan*`, `eth*`) for native cross-platform compatibility (iOS/macOS Bonjour, Windows, Linux). Automatically joins newly brought-up hotspot interfaces if the hotspot is toggled on after the VPN starts.
+- **Conflict-Free Unicast Discovery (`UDP 10853`)**: Runs alongside `:5353` so Android-to-Android hotspot discovery never collides with Android's system `mdnsd` daemon and never depends on hotspot multicast forwarding.
+- **Subnet-Aware IPv4 Selection**: Dynamically matches the requester's `/24` subnet when multiple local interfaces are active, prioritizing hotspot bridges over Wi-Fi.
 
-## Quick Setup
+### 2. Race-Free `.local` Client Resolver (`CoreOutboundBuilder`)
+Point any outbound profile (e.g., a standard `SOCKS` profile) on a Client device to **`v2ray-lan.local:10808`**:
+- Executes on a dedicated worker thread bound to the physical Wi-Fi/Ethernet `Network` (`bindSocket`) to prevent `NetworkOnMainThreadException` and VPN routing loops.
+- Simultaneously queries `<gateway>:10853`, `<gateway>:5353`, and `224.0.0.251:5353` for sub-100ms resolution.
+- **Graceful Gateway Fallback**: If the Client connects to the Hotspot *before* the Host starts `v2rayNG-LAN`, the resolver falls back to the active private Wi-Fi/Hotspot default gateway IP so traffic begins flowing the exact moment the Host starts — with zero manual reconnect required.
 
-### 1. Host Device (Phone sharing VPN over Hotspot/Wi-Fi)
+### 3. Zero-Permission Wi-Fi Auto-Connect (`LanAutoConnectManager`)
+- Optional **Auto-connect to LAN host** toggle in Settings (for Client devices).
+- Uses `ConnectivityManager.NetworkCallback` (no Location permission required): whenever Wi-Fi connects and the selected profile targets a `.local` host, it probes for the Host on UDP `10853`/`5353` and automatically starts the VPN tunnel when detected — and cleanly stops it when leaving the Hotspot.
+
+## Setup Guide
+
+### Host Device (Phone sharing VPN over Hotspot/Wi-Fi)
 1. Import your VPN/proxy profile (e.g., WireGuard, VLESS, VMess) in **v2rayNG-LAN**.
 2. Open **Settings**:
    - Enable **Allow connections from the LAN**.
-   - Keep **Broadcast LAN hostname (mDNS)** enabled (default hostname: `v2ray-lan.local`).
-3. Start your Hotspot and tap Connect in **v2rayNG-LAN**.
+   - Keep **Broadcast LAN hostname (mDNS)** enabled (default: `v2ray-lan.local`).
+   - Keep **SOCKS5 UDP** enabled.
+   - Recommended for lowest latency inside WireGuard tunnels: set **Remote DNS** to `1.1.1.1` (avoids nested DoH TLS handshakes) and disable **Enable sniffing** / **IPv6** if unused.
+3. Turn on Mobile Hotspot and tap Connect.
 
-### 2. Client Device (Tablet / Secondary Phone)
-1. Connect to the Host's Hotspot or Wi-Fi network.
-2. In **v2rayNG-LAN**, add a **SOCKS** profile:
-   - **Address**: `v2ray-lan.local`
-   - **Port**: `10808`
-3. Tap Connect — `v2rayNG-LAN` automatically discovers the Host's current IP and routes all traffic through the Host's tunnel.
+### Client Device (Android Tablet / Secondary Phone)
+1. In **v2rayNG-LAN**, add a **SOCKS** profile:
+   - **Address:** `v2ray-lan.local`
+   - **Port:** `10808`
+2. *(Optional)* In **Settings**, enable **Auto-connect to LAN host** and set **Remote DNS** to `1.1.1.1`.
+3. Connect to the Host's Hotspot — **v2rayNG-LAN** discovers the Host automatically and routes traffic through the tunnel.
 
-## Upstream
+### Other Platforms (iOS, macOS, Windows)
+Set the Wi-Fi / System proxy for the Hotspot network once to **`v2ray-lan.local`** on port **`10808`** (supports both SOCKS5 and HTTP).
 
-Based on [2dust/v2rayNG](https://github.com/2dust/v2rayNG) (GPL-3.0). All upstream Xray-core protocols and features remain intact.
+## Releases & Upstream
+
+- Pre-built signed `arm64-v8a` APKs are published under [Releases](https://github.com/Bish-Mikh/v2rayNG-LAN/releases) using upstream-aligned tags (`<upstream-version>-lan.<rev>`, e.g., `2.4.8-lan.1`).
+- Based on [2dust/v2rayNG](https://github.com/2dust/v2rayNG) (GPL-3.0). All upstream Xray-core protocols and features remain intact.

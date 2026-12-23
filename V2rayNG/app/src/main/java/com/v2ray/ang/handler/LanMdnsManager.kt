@@ -1,4 +1,4 @@
-package com.v2ray.ang.handler
+﻿package com.v2ray.ang.handler
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -315,10 +315,23 @@ object LanMdnsManager {
      * Resolves a `.local` hostname to an IPv4 address on a dedicated worker thread (safe even if
      * invoked from the Android main thread).
      */
+    fun probeHostname(context: Context, rawHostname: String, timeoutMs: Int = 1000): String? {
+        val result = AtomicReference<String?>(null)
+        val worker = Thread({
+            result.set(resolveHostnameBlocking(context, rawHostname, timeoutMs, allowGatewayFallback = false))
+        }, "v2rayNG-LAN-Probe")
+        worker.start()
+        try {
+            worker.join((timeoutMs + 300).toLong())
+        } catch (_: InterruptedException) {
+        }
+        return result.get()
+    }
+
     fun resolveHostname(context: Context, rawHostname: String, timeoutMs: Int = 1500): String? {
         val result = AtomicReference<String?>(null)
         val worker = Thread({
-            result.set(resolveHostnameBlocking(context, rawHostname, timeoutMs))
+            result.set(resolveHostnameBlocking(context, rawHostname, timeoutMs, allowGatewayFallback = true))
         }, "v2rayNG-LAN-Resolve")
         worker.start()
         try {
@@ -328,7 +341,7 @@ object LanMdnsManager {
         return result.get()
     }
 
-    private fun resolveHostnameBlocking(context: Context, rawHostname: String, timeoutMs: Int): String? {
+    private fun resolveHostnameBlocking(context: Context, rawHostname: String, timeoutMs: Int, allowGatewayFallback: Boolean): String? {
         val hostname = normalizeHostname(rawHostname)
         val queryId = Random.nextInt(1, 0xFFFF)
         val queryPacket = buildMdnsQuery(queryId, hostname)
@@ -399,6 +412,11 @@ object LanMdnsManager {
             }
         }
 
+        if (allowGatewayFallback && gateway is Inet4Address && gateway.isSiteLocalAddress) {
+            val gwIp = gateway.hostAddress
+            LogUtil.i(AppConfig.TAG, "LanMdns: Host  not yet responding; falling back to LAN/Hotspot gateway ")
+            return gwIp
+        }
         LogUtil.w(AppConfig.TAG, "LanMdns: Timed out resolving $hostname (gateway=${gateway?.hostAddress})")
         return null
     }

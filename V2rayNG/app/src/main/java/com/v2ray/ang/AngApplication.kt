@@ -1,4 +1,4 @@
-package com.v2ray.ang
+﻿package com.v2ray.ang
 
 import android.app.Application
 import android.content.Context
@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.handler.LanAutoConnectManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
@@ -47,5 +48,8 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+
+        // Start Wi-Fi monitor for zero-config LAN host auto-connect
+        LanAutoConnectManager.init(this)
     }
 }

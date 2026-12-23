@@ -283,6 +283,8 @@
     <string name="title_pref_lan_mdns_enabled">Broadcast LAN hostname (mDNS)</string>
     <string name="summary_pref_lan_mdns_enabled">Respond to local .local mDNS queries with the current Hotspot or LAN IP so clients never need manual IP updates</string>
     <string name="title_pref_lan_mdns_hostname">LAN mDNS hostname</string>
+    <string name="title_pref_lan_autoconnect_enabled">Auto-connect to LAN host</string>
+    <string name="summary_pref_lan_autoconnect_enabled">Automatically start VPN when a Wi-Fi or Hotspot network advertises your .local proxy host and stop when disconnected</string>
 
     <string name="title_pref_socks_port">Local proxy port</string>
     <string name="title_pref_enable_local_proxy">Enable local proxy</string>

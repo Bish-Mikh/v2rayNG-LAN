@@ -131,6 +131,7 @@ fun SettingsScreen(
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
     var lanMdnsEnabled by rememberMmkvBool(AppConfig.PREF_LAN_MDNS_ENABLED, true)
     var lanMdnsHostname by rememberMmkvString(AppConfig.PREF_LAN_MDNS_HOSTNAME, AppConfig.DEFAULT_LAN_MDNS_HOSTNAME)
+    var lanAutoConnectEnabled by rememberMmkvBool(AppConfig.PREF_LAN_AUTOCONNECT_ENABLED, false)
 
     var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
@@ -431,6 +432,12 @@ fun SettingsScreen(
                     value = lanMdnsHostname,
                     enabled = effectiveLocalProxy && proxySharing && lanMdnsEnabled,
                     onValueChanged = { lanMdnsHostname = it.trim().ifBlank { AppConfig.DEFAULT_LAN_MDNS_HOSTNAME } }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_lan_autoconnect_enabled),
+                    summary = stringResource(R.string.summary_pref_lan_autoconnect_enabled),
+                    checked = lanAutoConnectEnabled,
+                    onCheckedChange = { lanAutoConnectEnabled = it }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_dynamic_socks_port),

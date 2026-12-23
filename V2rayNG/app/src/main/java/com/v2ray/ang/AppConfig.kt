@@ -62,6 +62,7 @@ object AppConfig {
     const val PREF_LAN_MDNS_ENABLED = "pref_lan_mdns_enabled"
     const val PREF_LAN_MDNS_HOSTNAME = "pref_lan_mdns_hostname"
     const val DEFAULT_LAN_MDNS_HOSTNAME = "v2ray-lan.local"
+    const val PREF_LAN_AUTOCONNECT_ENABLED = "pref_lan_autoconnect_enabled"
     const val PREF_ENABLE_LOCAL_PROXY = "pref_enable_local_proxy"
     const val PREF_SOCKS_PORT = "pref_socks_port"
     const val PREF_DYNAMIC_SOCKS_PORT = "pref_dynamic_socks_port"

@@ -1,4 +1,4 @@
-import com.android.build.api.variant.BuildConfigField
+﻿import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.FilterConfiguration
 
 plugins {
@@ -24,7 +24,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 768
-        versionName = "2.4.8"
+        versionName = "2.4.8-lan.1"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
