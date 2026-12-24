@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">v2rayNG-LAN</string>
     <string name="app_widget_name">Switch</string>
@@ -283,13 +283,15 @@
     <string name="title_pref_lan_mdns_enabled">Broadcast LAN hostname (mDNS)</string>
     <string name="summary_pref_lan_mdns_enabled">Respond to local .local mDNS queries with the current Hotspot or LAN IP so clients never need manual IP updates</string>
     <string name="title_pref_lan_mdns_hostname">LAN mDNS hostname</string>
-    <string name="title_pref_lan_hotspot_autostart">Auto-start when Hotspot turns on</string>
+    <string name="title_pref_lan_hotspot_autostart">Auto-start when Hotspot turns on (Host)</string>
     <string name="summary_pref_lan_hotspot_autostart">Automatically connect the last selected profile when Mobile Hotspot turns on</string>
-    <string name="title_pref_lan_hotspot_autostop">Auto-stop when Hotspot turns off</string>
+    <string name="title_pref_lan_hotspot_autostop">Auto-stop when Hotspot turns off (Host)</string>
     <string name="summary_pref_lan_hotspot_autostop">Automatically stop the VPN when Mobile Hotspot turns off</string>
     <string name="notification_lan_watchdog_title">v2rayNG-LAN Monitor</string>
     <string name="notification_lan_watchdog_text">Watching Hotspot and LAN proxy status</string>
-    <string name="title_pref_lan_autoconnect_enabled">Auto-connect to LAN host</string>
+    <string name="notification_lan_vpn_permission_title">VPN permission required</string>
+    <string name="notification_lan_vpn_permission_text">LAN proxy host detected. Tap to grant VPN permission and connect.</string>
+    <string name="title_pref_lan_autoconnect_enabled">Auto-connect to LAN host (Client)</string>
     <string name="summary_pref_lan_autoconnect_enabled">Automatically start VPN when a Wi-Fi or Hotspot network advertises your .local proxy host and stop when disconnected</string>
 
     <string name="title_pref_socks_port">Local proxy port</string>

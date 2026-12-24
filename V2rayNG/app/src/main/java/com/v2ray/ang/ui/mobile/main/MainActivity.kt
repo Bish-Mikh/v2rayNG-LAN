@@ -110,6 +110,12 @@ open class MainActivity : HelperBaseComponentActivity() {
             intent.removeExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT)
             mainViewModel.onAction(MainAction.RefreshGroups)
         }
+        if (intent?.getBooleanExtra(AppConfig.EXTRA_AUTO_CONNECT_VPN, false) == true) {
+            intent.removeExtra(AppConfig.EXTRA_AUTO_CONNECT_VPN)
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            nm?.cancel(com.v2ray.ang.service.LanWatchdogService.VPN_PERMISSION_NOTIFICATION_ID)
+            requestServiceStart()
+        }
     }
 
     @Composable
@@ -193,7 +199,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
-        if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
+        if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty() && com.v2ray.ang.handler.MmkvManager.getSelectServer().isNullOrEmpty()) {
             toast(R.string.title_file_chooser)
             return
         }
